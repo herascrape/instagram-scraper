@@ -15,6 +15,7 @@ from tests.factories import (
     compact_user,
     full_profile,
     grid_page,
+    likers_page,
     list_page,
     post_body,
     post_detail,
@@ -117,12 +118,18 @@ def test_fake_followers_json_flag(api: FakeAPI) -> None:
     assert "3 API calls" in result.stderr
 
 
-def _giveaway_api(api: FakeAPI, *, comment_count: int = 3) -> None:
+def _giveaway_api(
+    api: FakeAPI, *, comment_count: int = 3, like_count: int | None = None
+) -> None:
     owner = compact_user("9", "bakery")
     api.route(
         "/posts/DQSPu0hE_pP",
         post_body(
-            "77", code="DQSPu0hE_pP", owner=owner, comment_count=comment_count
+            "77",
+            code="DQSPu0hE_pP",
+            owner=owner,
+            comment_count=comment_count,
+            like_count=like_count,
         ),
     )
     fans = [
@@ -151,6 +158,26 @@ def test_giveaway_json(api: FakeAPI) -> None:
     assert body["seed"] == "s"
     assert len(body["winners"]) == 1
     assert body["rules"]["until"] == "2030-01-01T00:00:00Z"
+
+
+def test_giveaway_must_like(api: FakeAPI) -> None:
+    _giveaway_api(api, like_count=1)
+    api.route("/posts/77/likers/all", likers_page([compact_user("2", "fan2")]))
+    args = ["giveaway", "DQSPu0hE_pP", "--must-like", "--json"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    body = json.loads(result.stdout)
+    assert body["rules"]["must_like"] is True
+    assert body["winners"][0]["ticket"]["user"]["username"] == "fan2"
+
+
+def test_giveaway_must_like_on_a_cut_list_explains(api: FakeAPI) -> None:
+    _giveaway_api(api, like_count=90_000)
+    api.route("/posts/77/likers/all", likers_page([compact_user("2", "fan2")]))
+    result = runner.invoke(app, ["giveaway", "DQSPu0hE_pP", "--must-like"])
+    assert result.exit_code == 1
+    assert "1 of the post's 90,000 likers" in result.stderr
+    assert "without --must-like" in result.stderr
 
 
 def test_giveaway_bad_until(api: FakeAPI) -> None:

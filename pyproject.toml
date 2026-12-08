@@ -34,7 +34,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "herascrape>=0.1.6",
+    "herascrape>=0.1.9",
     "typer>=0.15",
     "rich>=13",
     "pydantic>=2.7",

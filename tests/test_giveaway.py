@@ -8,6 +8,7 @@ from instagram_scrapers.client import open_client
 from instagram_scrapers.giveaway import (
     GiveawayResult,
     GiveawayRules,
+    IncompleteLikersError,
     Ticket,
     UnknownAccountError,
     entries_digest,
@@ -26,6 +27,7 @@ from tests.factories import (
     comments_page,
     compact_user,
     full_profile,
+    likers_page,
     list_page,
 )
 from tests.fakeapi import FakeAPI
@@ -390,3 +392,77 @@ async def test_unknown_must_follow_fails_before_fetching_comments() -> None:
     with pytest.raises(UnknownAccountError, match="nobody"):
         await _draw(api, rules)
     assert api.paths("/posts/") == []
+
+
+def _liked(fans: list[JSON], *, like_count: int) -> tuple[FakeAPI, PostInfo]:
+    """Fans 0 and 2 liked the post; the post shows `like_count` likes."""
+    api = _api(fans)
+    users = [cast(JSON, fans[n]["user"]) for n in (0, 2)]
+    api.route("/posts/77/likers/all", likers_page(users))
+    return api, POST.model_copy(update={"like_count": like_count})
+
+
+async def _draw_post(
+    api: FakeAPI, post: PostInfo, rules: GiveawayRules
+) -> GiveawayResult:
+    client, _ = open_client(api_key="hs_test", inner=api.transport())
+    async with client:
+        return await run_giveaway(client, post=post, rules=rules, seed="s")
+
+
+async def test_must_like_counts_only_entrants_who_liked() -> None:
+    api, post = _liked(_fans(4), like_count=2)
+    result = await _draw_post(api, post, GiveawayRules(must_like=True))
+    assert [t.user.username for t in result.tickets if t.eligible] == [
+        "fan0",
+        "fan2",
+    ]
+    assert {t.reason for t in result.tickets if not t.eligible} == {
+        "didn't like the post"
+    }
+    assert result.winners[0].ticket.user.username in {"fan0", "fan2"}
+    assert result.likers_listed == 2
+    assert api.paths("/posts/77/likers") == ["/posts/77/likers/all"]
+
+
+async def test_must_like_tolerates_a_few_deleted_likers() -> None:
+    api, post = _liked(_fans(4), like_count=9)
+    result = await _draw_post(api, post, GiveawayRules(must_like=True))
+    assert result.eligible_users == 2
+
+
+async def test_must_like_stops_before_comments_when_likers_are_cut() -> None:
+    api, post = _liked(_fans(4), like_count=5_000)
+    with pytest.raises(IncompleteLikersError, match="2 of the post's 5,000"):
+        await _draw_post(api, post, GiveawayRules(must_like=True))
+    assert api.paths("/posts/77/comments") == []
+
+
+async def test_must_like_needs_the_like_count() -> None:
+    api, post = _liked(_fans(4), like_count=0)
+    hidden = post.model_copy(update={"like_count": None})
+    with pytest.raises(IncompleteLikersError, match="hides"):
+        await _draw_post(api, hidden, GiveawayRules(must_like=True))
+
+
+async def test_likers_are_not_fetched_without_must_like() -> None:
+    api, post = _liked(_fans(3), like_count=2)
+    result = await _draw_post(api, post, GiveawayRules())
+    assert result.likers_listed is None
+    assert api.paths("/posts/77/likers") == []
+
+
+def test_must_like_costs_one_call() -> None:
+    plain = estimate_giveaway_calls(post=POST, rules=GiveawayRules())
+    liked = estimate_giveaway_calls(
+        post=POST, rules=GiveawayRules(must_like=True)
+    )
+    assert liked == plain + 1
+
+
+async def test_markdown_states_the_like_rule() -> None:
+    api, post = _liked(_fans(4), like_count=2)
+    result = await _draw_post(api, post, GiveawayRules(must_like=True))
+    text = result.markdown()
+    assert "- Entrant liked the post" in text
+    assert "checked against the 2 likers Instagram lists" in text

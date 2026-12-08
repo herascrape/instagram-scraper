@@ -166,8 +166,10 @@ def post_body(
     coauthors: list[JSON] | None = None,
     taken_at: int = 1_790_000_000,
     caption: str = "Giveaway!",
+    like_count: int | None = None,
 ) -> JSON:
     return {
+        "like_count": like_count,
         "pk": pk,
         "id": f"{pk}_{owner['pk']}",
         "code": code,
@@ -176,4 +178,13 @@ def post_body(
         "comment_count": comment_count,
         "coauthor_producers": coauthors or [],
         "caption": {"text": caption},
+    }
+
+
+def likers_page(users: list[JSON]) -> JSON:
+    return {
+        "items": users,
+        "next_cursor": None,
+        "has_more": False,
+        "user_count": len(users),
     }

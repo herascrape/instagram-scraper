@@ -27,6 +27,9 @@ COMPLETE_SHARE = 0.98
 # reshuffled; repeating it adds nothing.
 CUT_SHARE = 0.5
 MAX_PASSES = 5
+# Deleted accounts still count as likes but are never listed.
+LIKERS_SLACK_MIN = 10
+LIKERS_SLACK_SHARE = 0.02
 # A throttled pooled account answers some pages with a 404 ("wait a few
 # minutes"); the next attempt is served by another account.
 PAGE_ATTEMPTS = 3
@@ -118,6 +121,7 @@ class PostInfo(BaseModel):
     comment_count: int
     taken_at: datetime
     caption: str
+    like_count: int | None = None
 
 
 class Comment(BaseModel):
@@ -134,6 +138,20 @@ class FollowerList(BaseModel):
 
     accounts: list[Account]
     capped: bool
+
+
+class LikerList(BaseModel):
+    """Accounts Instagram lists as liking a post, and the post's like count."""
+
+    accounts: list[Account]
+    like_count: int | None
+
+    @property
+    def complete(self) -> bool:
+        if self.like_count is None:
+            return False
+        slack = max(LIKERS_SLACK_MIN, LIKERS_SLACK_SHARE * self.like_count)
+        return self.like_count - len(self.accounts) <= slack
 
 
 class Walk(BaseModel):
@@ -280,6 +298,17 @@ async def get_post(client: AsyncClient, *, ref: str) -> PostInfo:
         comment_count=_int(data.get("comment_count")) or 0,
         taken_at=_timestamp(data.get("taken_at")),
         caption=_caption(data),
+        like_count=_int(data.get("like_count")),
+    )
+
+
+async def fetch_likers(client: AsyncClient, *, post: PostInfo) -> LikerList:
+    """Every account Instagram lists as liking the post, in one call."""
+    page = await _page(partial(client.post_likers_all, post.pk))
+    users = cast("list[JSON]", page.get("items") or [])
+    return LikerList(
+        accounts=[Account.from_api(user) for user in users],
+        like_count=post.like_count,
     )
 
 

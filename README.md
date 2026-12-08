@@ -135,6 +135,7 @@ Verify this draw
 | Ignore comments after the close time | `--until 2026-11-01T18:00` | free |
 | Entries per account (default 1) | `--max-entries-per-user N` | free |
 | Exclude accounts (the host and co-authors always are) | `--exclude name` | free |
+| Entrant liked the post | `--must-like` | 1 call |
 | Winner has N followers, N posts, a profile picture | `--min-followers` `--min-posts` `--require-avatar` | 1 call per drawn account |
 | Winner follows an account | `--must-follow host` | see below |
 
@@ -147,6 +148,12 @@ between requests. Accounts that follow more than `--follow-scan-limit` accounts
 giveaways many entrants follow thousands of accounts, so expect skips. Winner
 checks stop after `--max-check-calls` (1,000 by default) and the cost prompt
 counts that limit up front.
+
+`--must-like` reads the post's likers in one call and drops comments from
+accounts that didn't like it. On the post above Instagram listed 956 likers
+for its 962 likes, and 8 entrants hadn't liked it. On large posts Instagram
+lists only 1,000 to 2,000 likers; the command then stops after that one call
+rather than disqualify entrants it can't check.
 
 ### Verify a draw
 
