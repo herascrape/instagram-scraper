@@ -26,6 +26,7 @@ from .instagram import (
     estimate_calls,
     extract_mentions,
     fetch_comments,
+    fetch_likers,
     get_profile,
     get_profile_by_pk,
     walk_until_complete,
@@ -47,6 +48,7 @@ class GiveawayRules(BaseModel):
     until: datetime | None = None
     max_entries_per_user: int = 1
     exclude: list[str] = []
+    must_like: bool = False
     min_followers: int = 0
     min_posts: int = 0
     require_avatar: bool = False
@@ -77,6 +79,23 @@ class UnknownAccountError(Exception):
     def __init__(self, username: str) -> None:
         super().__init__(f"@{username} has no public profile")
         self.username = username
+
+
+class IncompleteLikersError(Exception):
+    """Instagram lists too few of the post's likers to check `must_like`."""
+
+    def __init__(self, *, listed: int, like_count: int | None) -> None:
+        if like_count is None:
+            message = (
+                "Instagram hides this post's like count, so the "
+                f"{listed:,} likers it lists may not be all of them"
+            )
+        else:
+            message = (
+                f"Instagram lists {listed:,} of the post's "
+                f"{like_count:,} likers"
+            )
+        super().__init__(message)
 
 
 class Ticket(BaseModel):
@@ -128,6 +147,7 @@ class GiveawayResult(BaseModel):
     rejected: list[Candidate]
     check_calls: int = 0
     checks_stopped: bool = False
+    likers_listed: int | None = None
     drawn_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
@@ -197,7 +217,8 @@ def estimate_giveaway_calls(*, post: PostInfo, rules: GiveawayRules) -> int:
         items=post.comment_count, page_size=COMMENTS_PAGE_SIZE
     )
     checks = rules.max_check_calls if rules.checks_profiles else 0
-    return 1 + comments + checks
+    likers = 1 if rules.must_like else 0
+    return 1 + comments + likers + checks
 
 
 async def run_giveaway(
@@ -210,8 +231,16 @@ async def run_giveaway(
 ) -> GiveawayResult:
     """Fetch every top-level comment, filter, and draw."""
     follow_targets = await _resolve_targets(client, post=post, rules=rules)
+    liked: set[str] | None = None
+    if rules.must_like:
+        likers = await fetch_likers(client, post=post)
+        if not likers.complete:
+            raise IncompleteLikersError(
+                listed=len(likers.accounts), like_count=likers.like_count
+            )
+        liked = {account.pk for account in likers.accounts}
     comments = await fetch_comments(client, post=post, on_progress=on_progress)
-    tickets = _tickets(comments, post=post, rules=rules)
+    tickets = _tickets(comments, post=post, rules=rules, liked=liked)
     eligible = [t for t in tickets if t.eligible]
     seed = seed or secrets.token_hex(16)
     ranked = sorted(
@@ -257,11 +286,16 @@ async def run_giveaway(
         rejected=rejected,
         check_calls=check_calls,
         checks_stopped=checks_stopped,
+        likers_listed=None if liked is None else len(liked),
     )
 
 
 def _tickets(
-    comments: Sequence[Comment], *, post: PostInfo, rules: GiveawayRules
+    comments: Sequence[Comment],
+    *,
+    post: PostInfo,
+    rules: GiveawayRules,
+    liked: set[str] | None,
 ) -> list[Ticket]:
     host = post.owner.username.lower()
     coauthors = {a.pk for a in post.coauthors}
@@ -280,6 +314,12 @@ def _tickets(
             coauthors=coauthors,
             excluded=excluded,
         )
+        if (
+            reason is None
+            and liked is not None
+            and comment.user.pk not in liked
+        ):
+            reason = "didn't like the post"
         if reason is None:
             if entries[comment.user.pk] >= rules.max_entries_per_user:
                 reason = f"entry limit ({rules.max_entries_per_user}) reached"
@@ -451,6 +491,12 @@ def _markdown(result: GiveawayResult) -> str:
         f"{eligible:,} eligible entries from {result.eligible_users:,} "
         "accounts.",
     ]
+    if result.likers_listed is not None:
+        lines += [
+            "",
+            f"Likes checked against the {result.likers_listed:,} likers "
+            "Instagram lists for the post.",
+        ]
     reasons = Counter(t.reason for t in result.tickets if t.reason)
     if reasons:
         lines += [""]
@@ -513,6 +559,8 @@ def _rules(rules: GiveawayRules) -> list[str]:
     if rules.until:
         until = rules.until.astimezone(timezone.utc)
         lines.append(f"Posted before {until:%Y-%m-%d %H:%M} UTC")
+    if rules.must_like:
+        lines.append("Entrant liked the post")
     if rules.exclude:
         lines.append("Excluded: " + ", ".join(f"@{n}" for n in rules.exclude))
     if rules.min_followers:

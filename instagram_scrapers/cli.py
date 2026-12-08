@@ -43,6 +43,7 @@ from .followers import (
 from .giveaway import (
     GiveawayResult,
     GiveawayRules,
+    IncompleteLikersError,
     UnknownAccountError,
     estimate_giveaway_calls,
     run_giveaway,
@@ -189,6 +190,11 @@ async def _execute(job: Job[R], *, client: AsyncClient, label: str) -> R:
 
 
 def _error_message(exc: Exception, *, target: str) -> str:
+    if isinstance(exc, IncompleteLikersError):
+        return (
+            f"{exc}, so --must-like can't check every entry. Run it without "
+            "--must-like."
+        )
     if isinstance(exc, UnknownAccountError):
         return (
             f"@{exc.username}: no public Instagram profile by that name "
@@ -242,7 +248,12 @@ def _run(
         _fail(NO_KEY, code=2)
     try:
         result = asyncio.run(_execute(job, client=client, label=label))
-    except (HerascrapeError, PrivateProfileError, UnknownAccountError) as exc:
+    except (
+        HerascrapeError,
+        IncompleteLikersError,
+        PrivateProfileError,
+        UnknownAccountError,
+    ) as exc:
         _print_usage(counter.usage())
         _fail(_error_message(exc, target=target), code=1)
     except (OSError, sqlite3.Error, ValueError) as exc:
@@ -393,6 +404,12 @@ def giveaway(
             help="Account that can't win. Repeatable.", show_default=False
         ),
     ] = None,
+    must_like: Annotated[
+        bool,
+        typer.Option(
+            help="Only accounts that liked the post can enter (1 call).",
+        ),
+    ] = False,
     min_followers: Annotated[
         int,
         typer.Option(min=0, help="Winner needs this many followers."),
@@ -455,6 +472,7 @@ def giveaway(
         until=_moment(until),
         max_entries_per_user=max_entries_per_user,
         exclude=[_username(name) for name in exclude or []],
+        must_like=must_like,
         min_followers=min_followers,
         min_posts=min_posts,
         require_avatar=require_avatar,

@@ -254,7 +254,9 @@ async def test_fetch_comments_pages_until_has_more_false() -> None:
     owner = compact_user("9", "host")
     api.route(
         "/posts/ABC",
-        post_body("77", code="ABC", owner=owner, comment_count=3),
+        post_body(
+            "77", code="ABC", owner=owner, comment_count=3, like_count=40
+        ),
     )
     fan = compact_user("5", "fan")
     first = [
@@ -273,6 +275,7 @@ async def test_fetch_comments_pages_until_has_more_false() -> None:
         comments = await fetch_comments(client, post=post)
     assert post.owner.username == "host"
     assert post.url == "https://www.instagram.com/p/ABC/"
+    assert post.like_count == 40
     assert [c.pk for c in comments] == ["1", "2", "3"]
     assert comments[0].user.username == "fan"
 
