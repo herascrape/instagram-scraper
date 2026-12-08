@@ -3,6 +3,7 @@
 import asyncio
 from collections import Counter
 from datetime import datetime, timezone
+from typing import ClassVar
 
 from herascrape import AsyncClient, NotFoundError, PrivateAccountError
 from pydantic import BaseModel, Field, computed_field
@@ -42,6 +43,18 @@ class ScoredFollower(BaseModel):
 
 class FakeFollowerReport(BaseModel):
     """The result of `check_fake_followers`."""
+
+    csv_columns: ClassVar[tuple[str, ...]] = (
+        "username",
+        "profile_url",
+        "category",
+        "score",
+        "reasons",
+        "followers",
+        "following",
+        "posts",
+        "is_private",
+    )
 
     target: Profile
     requested: int

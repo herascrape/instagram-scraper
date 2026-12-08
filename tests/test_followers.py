@@ -117,7 +117,9 @@ async def test_second_run_reports_changes(tmp_path: Path) -> None:
     ]
     text = diff.markdown()
     assert "@c" in text and "@a" in text
-    assert [r["change"] for r in diff.csv_rows()] == ["followed", "unfollowed"]
+    rows = diff.csv_rows()
+    assert [r["change"] for r in rows] == ["followed", "unfollowed"]
+    assert all(tuple(r) == FollowerDiff.csv_columns for r in rows)
 
 
 async def test_incomplete_snapshot_has_no_changes(tmp_path: Path) -> None:

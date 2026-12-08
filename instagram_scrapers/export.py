@@ -4,7 +4,7 @@ import csv
 import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 Row = dict[str, str | int | float | None]
 Cell = str | int | float | None
@@ -14,6 +14,8 @@ _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 class Exportable(Protocol):
     """What every command result offers the writers."""
+
+    csv_columns: ClassVar[tuple[str, ...]]
 
     def csv_rows(self) -> list[Row]: ...
 
@@ -26,9 +28,7 @@ def write_csv(result: Exportable, path: Path) -> None:
     rows = result.csv_rows()
     # utf-8-sig so Excel shows non-ASCII names correctly.
     with path.open("w", encoding="utf-8-sig", newline="") as handle:
-        if not rows:
-            return
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(handle, fieldnames=result.csv_columns)
         writer.writeheader()
         writer.writerows({k: _safe(v) for k, v in row.items()} for row in rows)
 

@@ -1,5 +1,8 @@
 from instagram_scrapers.client import open_client
-from instagram_scrapers.fake_followers import check_fake_followers
+from instagram_scrapers.fake_followers import (
+    FakeFollowerReport,
+    check_fake_followers,
+)
 from instagram_scrapers.instagram import JSON, Profile
 from tests.factories import compact_user, full_profile, list_page
 from tests.fakeapi import FakeAPI
@@ -103,5 +106,6 @@ async def test_csv_rows_shape() -> None:
         "posts",
         "is_private",
     ]
+    assert tuple(row) == FakeFollowerReport.csv_columns
     assert row["category"] == "real"
     assert row["profile_url"] == "https://www.instagram.com/real.person/"
