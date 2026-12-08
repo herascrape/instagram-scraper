@@ -316,6 +316,7 @@ async def test_markdown_and_csv() -> None:
     assert "1 winner and 2 backups; one win per account" in text
     rows = result.csv_rows()
     assert len(rows) == 5
+    assert all(tuple(r) == GiveawayResult.csv_columns for r in rows)
     assert sum(1 for r in rows if r["result"] == "winner") == 1
     assert sum(1 for r in rows if r["result"] == "backup") == 2
 

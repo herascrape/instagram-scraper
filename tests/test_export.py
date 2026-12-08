@@ -1,6 +1,7 @@
 import csv
 import json
 from pathlib import Path
+from typing import ClassVar
 
 import pytest
 from pydantic import BaseModel
@@ -9,6 +10,7 @@ from instagram_scrapers.export import Row, check_outputs, write_outputs
 
 
 class _Result(BaseModel):
+    csv_columns: ClassVar[tuple[str, ...]] = ("name", "count")
     name: str
 
     def csv_rows(self) -> list[Row]:
@@ -36,18 +38,23 @@ def test_unknown_suffix_rejected(tmp_path: Path) -> None:
         check_outputs([tmp_path / "r.xlsx"])
 
 
-def test_empty_rows_write_an_empty_csv(tmp_path: Path) -> None:
+def test_empty_rows_still_write_the_header(tmp_path: Path) -> None:
     class Empty(_Result):
         def csv_rows(self) -> list[Row]:
             return []
 
     path = tmp_path / "r.csv"
     write_outputs(Empty(name="x"), paths=[path])
-    assert path.read_text(encoding="utf-8-sig") == ""
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        assert list(reader) == []
+        assert reader.fieldnames == ["name", "count"]
 
 
 def test_csv_neutralizes_formula_cells(tmp_path: Path) -> None:
     class Risky(_Result):
+        csv_columns: ClassVar[tuple[str, ...]] = ("text", "n")
+
         def csv_rows(self) -> list[Row]:
             return [
                 {"text": '=HYPERLINK("http://x")', "n": -5},

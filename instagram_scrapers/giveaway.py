@@ -5,6 +5,7 @@ import secrets
 from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timezone
+from typing import ClassVar
 
 from herascrape import (
     AsyncClient,
@@ -101,6 +102,19 @@ class Candidate(BaseModel):
 
 class GiveawayResult(BaseModel):
     """The result of `run_giveaway`."""
+
+    csv_columns: ClassVar[tuple[str, ...]] = (
+        "rank",
+        "result",
+        "username",
+        "user_pk",
+        "comment_pk",
+        "created_at",
+        "eligible",
+        "reason",
+        "mentions",
+        "text",
+    )
 
     post: PostInfo
     rules: GiveawayRules

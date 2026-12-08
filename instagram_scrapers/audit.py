@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timezone
 from itertools import pairwise
+from typing import ClassVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from herascrape import AsyncClient
@@ -73,6 +74,16 @@ class Audience(BaseModel):
 
 class AuditReport(BaseModel):
     """The result of `audit_account`."""
+
+    csv_columns: ClassVar[tuple[str, ...]] = (
+        "url",
+        "type",
+        "posted",
+        "likes",
+        "comments",
+        "plays",
+        "engagement_rate",
+    )
 
     profile: Profile
     tz: str

@@ -176,6 +176,7 @@ async def test_csv_rows_and_markdown() -> None:
     api, profile = _api(followers=100, posts=[post_detail("1", likes=5)])
     report = await _audit(api, profile)
     (row,) = report.csv_rows()
+    assert tuple(row) == AuditReport.csv_columns
     assert row["url"] == "https://www.instagram.com/p/C1/"
     assert row["engagement_rate"] == pytest.approx(0.07)
     text = report.markdown()

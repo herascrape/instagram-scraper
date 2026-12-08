@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from types import TracebackType
-from typing import Literal
+from typing import ClassVar, Literal
 
 from herascrape import AsyncClient
 from platformdirs import user_data_dir
@@ -72,6 +72,14 @@ class FollowerChange(BaseModel):
 
 class FollowerDiff(BaseModel):
     """The result of `track_followers`."""
+
+    csv_columns: ClassVar[tuple[str, ...]] = (
+        "change",
+        "pk",
+        "username",
+        "full_name",
+        "previous_username",
+    )
 
     profile: Profile
     current: Snapshot
