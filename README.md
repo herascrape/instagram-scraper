@@ -1,7 +1,7 @@
 # Instagram Scraper: fake follower checker, giveaway picker, audit and follower tracker
 
-[![PyPI](https://img.shields.io/pypi/v/instagram-scrapers?label=pypi)](https://pypi.org/project/instagram-scrapers/)
-[![Python](https://img.shields.io/pypi/pyversions/instagram-scrapers)](https://pypi.org/project/instagram-scrapers/)
+[![PyPI](https://img.shields.io/pypi/v/instagram-scrapers?label=pypi&style=flat)](https://pypi.org/project/instagram-scrapers/)
+[![Python](https://img.shields.io/pypi/pyversions/instagram-scrapers?style=flat)](https://pypi.org/project/instagram-scrapers/)
 [![CI](https://github.com/herascrape/instagram-scraper/actions/workflows/ci.yml/badge.svg)](https://github.com/herascrape/instagram-scraper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
