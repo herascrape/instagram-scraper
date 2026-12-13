@@ -1,4 +1,5 @@
 import json
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -308,3 +309,70 @@ def test_report_is_printed_even_if_writing_fails(
     assert result.exit_code == 1
     assert "Instagram audit" in result.stdout
     assert "Permission denied" in result.stderr
+
+
+def test_download_batch_saves_media_and_reports_failed_line(
+    api: FakeAPI, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.route(
+        "/posts/TestPhoto",
+        {
+            "media_type": 1,
+            "image_versions2": {
+                "candidates": [
+                    {
+                        "url": "https://media.cdninstagram.com/photo.jpg",
+                        "width": 1080,
+                        "height": 1080,
+                    }
+                ]
+            },
+        },
+    )
+
+    def media(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "media.cdninstagram.com"
+        return httpx.Response(
+            status_code=200,
+            headers={"Content-Type": "image/jpeg"},
+            content=b"photo",
+        )
+
+    monkeypatch.setattr(
+        cli,
+        "download_posts",
+        partial(
+            cli.download_posts,
+            media_transport=httpx.MockTransport(handler=media),
+        ),
+    )
+    file = tmp_path / "urls.txt"
+    file.write_text(
+        data="bad\n\nhttps://instagram.com/p/TestPhoto/?igsh=a\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "output"
+    result = runner.invoke(
+        app, ["download", "--file", str(file), "--output", str(output)]
+    )
+    assert result.exit_code == 1, result.output
+    assert f"{file}:1" in result.stderr
+    assert "1 API calls" in result.stderr
+    assert str(output) in result.stdout
+    assert (output / "TestPhoto.jpg").read_bytes() == b"photo"
+    assert len(api.requests) == 1
+
+
+def test_download_rejects_both_input_sources_before_calls(
+    api: FakeAPI,
+    tmp_path: Path,
+) -> None:
+    file = tmp_path / "urls.txt"
+    file.touch()
+    result = runner.invoke(
+        app,
+        ["download", "https://instagram.com/p/TestPhoto/", "--file", str(file)],
+    )
+    assert result.exit_code == 2
+    assert "either an Instagram URL or --file" in result.stderr
+    assert api.requests == []

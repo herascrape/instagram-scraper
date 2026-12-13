@@ -1,12 +1,13 @@
-# Instagram Scraper: fake follower checker, giveaway picker, audit and follower tracker
+# Instagram Scraper: media downloader, fake follower checker, giveaway picker, audit and follower tracker
 
 [![PyPI](https://img.shields.io/pypi/v/instagram-scrapers?label=pypi&style=flat)](https://pypi.org/project/instagram-scrapers/)
 [![Python](https://img.shields.io/pypi/pyversions/instagram-scrapers?style=flat)](https://pypi.org/project/instagram-scrapers/)
 [![CI](https://github.com/herascrape/instagram-scraper/actions/workflows/ci.yml/badge.svg)](https://github.com/herascrape/instagram-scraper/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Four Instagram jobs, one command each:
+Five Instagram jobs, one command each:
 
+- **`download`**: save photos, reels and ordered carousels from public links.
 - **`fake-followers`**: what share of an account's followers look fake or inactive.
 - **`giveaway`**: pick winners from a post's comments, with filters, in a draw
   anyone can re-run.
@@ -57,6 +58,44 @@ Commands that know their size up front ask before spending more than 1,250 calls
 | `giveaway` (1,282 comments) | 87, plus up to 1,000 for winner checks | $0.035 |
 | `audit` (24 posts, 50 followers) | 6 | $0.0024 |
 | `followers` (3,295 followers) | 661 first run, 1,057 next | $0.26, $0.42 |
+
+## Download photos, reels and carousels
+
+Pass a public Instagram post or reel URL. Quote the link so your shell
+preserves any sharing parameters.
+
+```bash
+instagram-scraper download 'https://www.instagram.com/p/DQG9-twEzlf/' -o media
+```
+
+For a batch, put one link per line in a UTF-8 text file. You can mix
+`/p/` and `/reel/` links.
+
+```bash
+instagram-scraper download --file urls.txt -o media --caption --metadata --thumbnail
+```
+
+By default, files go in the current directory. The downloader picks the
+highest resolution available for each item. A single file uses the post
+shortcode as its name. A carousel keeps the original order with numbered
+names such as `CODE-01.jpg`, `CODE-02.mp4` and `CODE-03.jpg`.
+
+Choose any combination of these options:
+
+- `--caption` saves the caption in `CODE.txt`.
+- `--metadata` saves `CODE.json` with the post link, author, timestamp,
+  available engagement counts and an ordered list of files and dimensions.
+- `--thumbnail` saves video covers and smaller photo previews when available.
+
+Blank lines and repeated shortcodes are skipped. Each unique post needs
+one HeraScrape lookup, even for a carousel. Media files come directly
+from Instagram's CDN.
+
+Use a destination that supports hard links. The downloader stages each
+post before saving it. A filename conflict fails that post and leaves
+existing files untouched. The batch continues after individual failures
+and exits with status 1 if any failed. Authentication or balance errors
+stop the run.
 
 ## Fake follower checker
 
@@ -280,7 +319,8 @@ Run it daily with cron:
 
 ## Output formats
 
-Every command prints a report and can write it to files at the same time:
+The four report commands can print results and write files at the same time.
+For `download`, `-o` selects the destination directory.
 
 ```bash
 instagram-scraper audit natgeo -o audit.md -o audit.json -o posts.csv

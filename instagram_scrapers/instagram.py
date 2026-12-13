@@ -41,6 +41,8 @@ _MEDIA_PK = re.compile(r"^\d+(?:_\d+)?$")
 _MENTION = re.compile(r"(?<![\w.@])@([A-Za-z0-9._]{1,30})")
 _POST_SEGMENTS = {"p", "reel", "reels", "tv"}
 _RESERVED = _POST_SEGMENTS | {"stories", "explore", "accounts", "direct"}
+_DOWNLOAD_PATH = re.compile(r"/(p|reel)/([A-Za-z0-9_-]{1,64})/?")
+_INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com"}
 
 
 class _IGModel(BaseModel):
@@ -124,6 +126,70 @@ class PostInfo(BaseModel):
     like_count: int | None = None
 
 
+class MediaVersion(_IGModel):
+    """An image candidate or progressive video rendition."""
+
+    url: str = ""
+    width: int | None = None
+    height: int | None = None
+    bitrate: float | None = None
+
+    @property
+    def resolution(self) -> tuple[int, int]:
+        width, height = self.width or 0, self.height or 0
+        return width * height, max(width, height)
+
+
+class _ImageVersions(_IGModel):
+    candidates: list[MediaVersion] = []
+
+
+class MediaItem(_IGModel):
+    """The media candidates of a photo or video."""
+
+    media_type: int
+    image_versions2: _ImageVersions = _ImageVersions()
+    video_versions: list[MediaVersion] = []
+
+    @property
+    def images(self) -> list[MediaVersion]:
+        return [v for v in self.image_versions2.candidates if v.url]
+
+    @property
+    def videos(self) -> list[MediaVersion]:
+        return [v for v in self.video_versions if v.url]
+
+
+class _PostAuthor(_IGModel):
+    username: str | None = None
+
+
+class _PostCaption(_IGModel):
+    text: str = ""
+
+
+class DownloadablePost(MediaItem):
+    """Fields used by the downloader from the public post endpoint."""
+
+    pk: str | None = None
+    code: str | None = None
+    user: _PostAuthor = _PostAuthor()
+    caption: _PostCaption = _PostCaption()
+    taken_at: int | None = None
+    like_count: int | None = None
+    comment_count: int | None = None
+    play_count: int | None = None
+    carousel_media: list[MediaItem] = []
+    carousel_media_count: int | None = None
+
+
+class DownloadTarget(BaseModel):
+    """A post or reel reference with a canonical URL."""
+
+    shortcode: str
+    url: str
+
+
 class Comment(BaseModel):
     """A top-level comment."""
 
@@ -191,6 +257,32 @@ def parse_post_ref(value: str) -> str:
     if _MEDIA_PK.match(text) or _SHORTCODE.match(text):
         return text
     raise ValueError(f"not a post shortcode, id or URL: {value!r}")
+
+
+def parse_download_url(value: str) -> DownloadTarget:
+    """Accept public /p/ and /reel/ permalink shapes on Instagram."""
+    raw = value.strip()
+    if "://" not in raw:
+        raw = f"https://{raw}"
+    message = "Expected an Instagram post (/p/) or reel (/reel/) URL."
+    if any(character.isspace() for character in raw) or "\\" in raw:
+        raise ValueError(message)
+    try:
+        url = urlsplit(url=raw)
+    except ValueError:
+        raise ValueError(message) from None
+    match = _DOWNLOAD_PATH.fullmatch(string=url.path)
+    if (
+        url.scheme not in {"http", "https"}
+        or url.netloc.lower() not in _INSTAGRAM_HOSTS
+        or match is None
+    ):
+        raise ValueError(message)
+    kind, shortcode = match.groups()
+    return DownloadTarget(
+        shortcode=shortcode,
+        url=f"https://www.instagram.com/{kind}/{shortcode}/",
+    )
 
 
 def _url_segments(text: str) -> list[str]:

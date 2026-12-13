@@ -5,6 +5,7 @@ def test_public_api_is_importable() -> None:
     assert sorted(instagram_scrapers.__all__) == sorted(
         [
             "AuditReport",
+            "DownloadResult",
             "FakeFollowerReport",
             "FollowerDiff",
             "GiveawayResult",
@@ -16,6 +17,7 @@ def test_public_api_is_importable() -> None:
             "__version__",
             "audit_account",
             "check_fake_followers",
+            "download_posts",
             "get_post",
             "get_public_profile",
             "open_client",
