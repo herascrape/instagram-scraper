@@ -31,6 +31,7 @@ from rich.progress import (
 from . import __version__
 from .audit import AuditReport, audit_account, check_tz
 from .client import PRICE_PER_CALL, Usage, open_client
+from .download import DownloadResult, download_posts
 from .export import Exportable, check_outputs, write_outputs
 from .fake_followers import FakeFollowerReport, check_fake_followers
 from .followers import (
@@ -52,6 +53,7 @@ from .instagram import (
     PrivateProfileError,
     get_post,
     get_public_profile,
+    parse_download_url,
     parse_post_ref,
     parse_username,
 )
@@ -67,8 +69,8 @@ NO_KEY = (
 app = typer.Typer(
     name="instagram-scraper",
     help=(
-        "Instagram fake follower checker, giveaway picker, account audit and "
-        "follower tracker. Runs on the herascrape API: no Instagram login."
+        "Download Instagram media, check followers, pick giveaway winners "
+        "and audit accounts. Runs on the herascrape API: no Instagram login."
     ),
     no_args_is_help=True,
     rich_markup_mode="rich",
@@ -236,7 +238,7 @@ def _run(
     api_key: str | None,
     outputs: list[Path] | None,
     as_json: bool,
-) -> None:
+) -> R:
     paths = outputs or []
     try:
         check_outputs(paths)
@@ -272,6 +274,7 @@ def _run(
     for path in paths:
         err.print(f"Wrote {path}")
     _print_usage(result.usage)
+    return result
 
 
 def _local_error_message(exc: Exception) -> str:
@@ -313,6 +316,107 @@ def _root(
     ] = False,
 ) -> None:
     """Instagram scraper CLI."""
+
+
+@app.command()
+def download(
+    url: Annotated[
+        str | None,
+        typer.Argument(help="Instagram post or reel URL.", show_default=False),
+    ] = None,
+    file: Annotated[
+        Path | None,
+        typer.Option(
+            "--file",
+            help="Read one Instagram URL per line from a UTF-8 text file.",
+            metavar="FILE",
+            show_default=False,
+            exists=True,
+            dir_okay=False,
+        ),
+    ] = None,
+    output: Annotated[
+        Path,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Folder for downloaded files.",
+            metavar="DIR",
+            file_okay=False,
+        ),
+    ] = Path("."),
+    caption: Annotated[
+        bool,
+        typer.Option("--caption", help="Save the caption as text."),
+    ] = False,
+    metadata: Annotated[
+        bool,
+        typer.Option("--metadata", help="Save post details as JSON."),
+    ] = False,
+    thumbnail: Annotated[
+        bool,
+        typer.Option("--thumbnail", help="Save available preview images."),
+    ] = False,
+    yes: Yes = False,
+    api_key: ApiKey = None,
+) -> None:
+    """Download photos, videos, reels and carousels from public posts.
+
+    Each distinct shortcode uses one herascrape post lookup.
+    """
+    if (url is None) == (file is None):
+        _fail("Provide either an Instagram URL or --file.", code=2)
+    if file is not None:
+        try:
+            urls = file.read_text(encoding="utf-8-sig").splitlines()
+        except UnicodeError:
+            _fail(f"{file} must be a UTF-8 text file.", code=2)
+        except OSError as exc:
+            _fail(_local_error_message(exc), code=2)
+        if not any(value.strip() for value in urls):
+            _fail(f"{file} contains no Instagram URLs.", code=2)
+        target = str(file)
+    else:
+        assert url is not None
+        try:
+            parsed = parse_download_url(value=url)
+        except ValueError as exc:
+            raise typer.BadParameter(str(exc), param_hint="URL") from exc
+        target = parsed.shortcode
+        urls = [parsed.url]
+
+    async def job(client: AsyncClient, session: Session) -> DownloadResult:
+        def confirm_budget(estimate: int) -> None:
+            session.confirm_budget(estimate=estimate, yes=yes)
+
+        return await download_posts(
+            client=client,
+            urls=urls,
+            output=output,
+            caption=caption,
+            metadata=metadata,
+            thumbnail=thumbnail,
+            on_budget=confirm_budget,
+            on_progress=session.advance,
+        )
+
+    result = _run(
+        job=job,
+        target=target,
+        label="Downloading posts",
+        api_key=api_key,
+        outputs=None,
+        as_json=False,
+    )
+    if result.downloaded:
+        typer.echo(message=f"Saved files in {output.absolute()}")
+    for failure in result.failures:
+        label = failure.shortcode or "Invalid URL"
+        if file is not None:
+            label = f"{file}:{failure.line} ({label})"
+        typer.echo(message=f"{label}: {failure.message}", err=True)
+    if result.failures:
+        raise typer.Exit(code=1)
 
 
 @app.command("fake-followers")

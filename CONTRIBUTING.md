@@ -41,6 +41,7 @@ instagram_scrapers/
   cli.py             typer commands; prompts, progress, errors, exports
   client.py          herascrape client plus the billed-call counter
   instagram.py       typed views over Instagram payloads, pagination, list walks
+  download.py        media selection, CDN streaming and per-post file writes
   signals.py         fake and ghost follower signals and scoring
   fake_followers.py  fake-followers command logic and report
   giveaway.py        giveaway entries, rules, seeded ranking, winner checks
@@ -52,6 +53,11 @@ instagram_scrapers/
 
 Library code is async, takes a `herascrape.AsyncClient`, returns a pydantic
 model and never prints. `cli.py` is the only module that talks to the terminal.
+
+For downloader tests, mock both the API and the separate media transport.
+Pass an `httpx.MockTransport` as `media_transport` to `download_posts`
+and write files under pytest's `tmp_path`. Keep the API key on the API
+client only.
 
 ## Recipes
 

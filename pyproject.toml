@@ -5,13 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "instagram-scrapers"
 dynamic = ["version", "readme"]
-description = "Instagram scraper CLI: fake follower checker, giveaway comment picker, account audit and follower tracker. No login, no ban."
+description = "Instagram scraper CLI: media downloader, fake follower checker, giveaway comment picker, account audit and follower tracker."
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "herascrape" }]
 keywords = [
     "instagram scraper",
+    "instagram media downloader",
     "instagram fake follower checker",
     "instagram giveaway picker",
     "instagram comment picker",
@@ -35,6 +36,7 @@ classifiers = [
 ]
 dependencies = [
     "herascrape>=0.1.9",
+    "httpx>=0.24",
     "typer>=0.15",
     "rich>=13",
     "pydantic>=2.7",

@@ -1,7 +1,8 @@
-"""Instagram fake follower checker, giveaway picker, audit and tracker."""
+"""Instagram downloader, fake follower checker, giveaway picker and audit."""
 
 from .audit import AuditReport, audit_account
 from .client import Usage, open_client
+from .download import DownloadResult, download_posts
 from .fake_followers import FakeFollowerReport, check_fake_followers
 from .followers import FollowerDiff, SnapshotStore, track_followers
 from .giveaway import GiveawayResult, GiveawayRules, run_giveaway
@@ -16,6 +17,7 @@ __version__ = "0.2.0"
 
 __all__ = [
     "AuditReport",
+    "DownloadResult",
     "FakeFollowerReport",
     "FollowerDiff",
     "GiveawayResult",
@@ -27,6 +29,7 @@ __all__ = [
     "__version__",
     "audit_account",
     "check_fake_followers",
+    "download_posts",
     "get_post",
     "get_public_profile",
     "open_client",
